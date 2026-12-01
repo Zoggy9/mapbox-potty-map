@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+<title>PottyMap 🚽</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Playfair+Display:wght@700&display=swap" rel="stylesheet"/>
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.js"></script>
+<link href="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.css" rel="stylesheet"/>
+<style>
+/* ─── RESET & ROOT ─── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --brand:        #0d9488;
+  --brand-dark:   #0f766e;
+  --brand-light:  #f0fdfa;
+  --brand-mid:    #99f6e4;
+  --accent:       #f59e0b;
+  --surface:      #ffffff;
+  --surface-2:    #f9fafb;
+  --surface-3:    #f3f4f6;
+  --text-1:       #111827;
+  --text-2:       #4b5563;
+  --text-3:       #9ca3af;
+  --border:       #e5e7eb;
+  --border-2:     #d1d5db;
+  --danger:       #dc2626;
+  --danger-bg:    #fee2e2;
+  --success:      #16a34a;
+  --r-sm: 6px; --r-md: 10px; --r-lg: 16px; --r-xl: 22px;
+  --sh-sm: 0 1px 3px rgba(0,0,0,.07), 0 1px 2px rgba(0,0,0,.04);
+  --sh-md: 0 4px 16px rgba(0,0,0,.09), 0 2px 4px rgba(0,0,0,.05);
+  --sh-lg: 0 12px 40px rgba(0,0,0,.14), 0 4px 10px rgba(0,0,0,.06);
+  --ease: cubic-bezier(.4,0,.2,1);
+}
+html, body { height: 100%; overflow: hidden; font-family: 'DM Sans', sans-serif; background: #e5e7eb; color: var(--text-1); -webkit-font-smoothing: antialiased; }
+
+/* ─── SPLASH ─── */
+#splash {
+  position: fixed; inset: 0; z-index: 9000;
+  background: #042f2e;
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+#splash::before {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(ellipse 80% 60% at 50% 100%, #134e4a55, transparent),
+              radial-gradient(ellipse 50% 40% at 20% 0%, #0d948830, transparent);
+  pointer-events: none;
+}
+.splash-card {
+  position: relative; background: var(--surface); border-radius: var(--r-xl);
+  padding: 44px 40px; max-width: 460px; width: 100%; box-shadow: var(--sh-lg);
+}
+.splash-icon { font-size: 3rem; display: block; margin-bottom: 10px; }
+.splash-brand { font-family: 'Playfair Display', serif; font-size: 2.4rem; color: var(--brand-dark); line-height: 1; margin-bottom: 8px; }
+.splash-tagline { font-size: .9rem; color: var(--text-2); line-height: 1.65; margin-bottom: 28px; }
+.splash-label { display: block; font-size: .72rem; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--text-2); margin-bottom: 6px; }
+.splash-input {
+  width: 100%; padding: 11px 14px; border: 2px solid var(--border-2); border-radius: var(--r-md);
+  font-size: .85rem; font-family: monospace; outline: none; color: var(--text-1);
+  transition: border-color .2s var(--ease), box-shadow .2s var(--ease); margin-bottom: 12px;
+}
+.splash-input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(13,148,136,.15); }
+.splash-btn {
+  width: 100%; padding: 13px; background: var(--brand); color: #fff;
+  border: none; border-radius: var(--r-md); font-size: .95rem; font-family: 'DM Sans',sans-serif;
+  font-weight: 600; cursor: pointer; transition: background .2s var(--ease), transform .15s;
+  letter-spacing: .01em;
+}
+.splash-btn:hover { background: var(--brand-dark); transform: translateY(-1px); }
+.splash-btn:active { transform: translateY(0); }
+.splash-note { font-size: .74rem; color: var(--text-3); margin-top: 14px; line-height: 1.6; }
+.splash-note a { color: var(--brand); text-decoration: none; }
+.splash-note a:hover { text-decoration: underline; }
+
+/* ─── APP SHELL ─── */
+#app { display: none; flex-direction: column; height: 100vh; }
+#app.active { display: flex; }
+
+/* ─── TOP BAR ─── */
+#topbar {
+  flex: 0 0 56px; height: 56px; background: var(--surface);
+  border-bottom: 1px solid var(--border); display: flex; align-items: center;
+  padding: 0 14px; gap: 9px; z-index: 300; box-shadow: var(--sh-sm);
+}
+.topbar-logo { font-family: 'Playfair Display', serif; font-size: 1.25rem; color: var(--brand-dark); flex: 0 0 auto; display: flex; align-items: center; gap: 7px; letter-spacing: -.01em; }
+.topbar-logo-em { font-size: 1.15rem; }
+.topbar-gap { flex: 1; }
+.status-pill {
+  display: flex; align-items: center; gap: 5px; padding: 3px 10px;
+  border: 1px solid var(--border); border-radius: 20px; font-size: .71rem;
+  font-weight: 500; color: var(--text-2); white-space: nowrap;
+}
+.sdot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+.sdot.offline { background: var(--text-3); }
+@keyframes blink { 0%,100%{opacity:1}50%{opacity:.4} }
+.sdot.online { animation: blink 2.5s ease-in-out infinite; }
+.tbar-btn {
+  padding: 7px 13px; border-radius: var(--r-md); border: 1.5px solid var(--border);
+  background: var(--surface); font-size: .8rem; font-weight: 600; color: var(--text-1);
+  cursor: pointer; white-space: nowrap; transition: all .18s var(--ease);
+  font-family: 'DM Sans', sans-serif; display: flex; align-items: center; gap: 4px;
+}
+.tbar-btn:hover { border-color: var(--brand); color: var(--brand-dark); background: var(--brand-light); }
+.tbar-btn.cta { background: var(--brand); color: #fff; border-color: var(--brand); }
+.tbar-btn.cta:hover { background: var(--brand-dark); box-shadow: 0 3px 10px rgba(13,148,136,.35); }
+.avatar-btn {
+  width: 32px; height: 32px; border-radius: 50%; background: var(--brand); color: #fff;
+  border: none; cursor: pointer; font-size: .85rem; font-weight: 700;
+  font-family: 'DM Sans',sans-serif; transition: transform .18s; display: flex; align-items: center; justify-content: center;
+}
+.avatar-btn:hover { transform: scale(1.1); }
+
+/* ─── FILTER BAR ─── */
+#filterbar {
+  flex: 0 0 auto; background: var(--surface); border-bottom: 1px solid var(--border);
+  padding: 8px 14px; display: flex; align-items: center; gap: 6px;
+  overflow-x: auto; z-index: 299; scrollbar-width: none;
+}
+#filterbar::-webkit-scrollbar { display: none; }
+.fbar-label { font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); flex-shrink: 0; padding-right: 4px; }
+.chip {
+  display: flex; align-items: center; gap: 4px; padding: 5px 13px;
+  border: 1.5px solid var(--border); border-radius: 20px; font-size: .78rem;
+  font-weight: 500; color: var(--text-2); white-space: nowrap; cursor: pointer;
+  flex-shrink: 0; user-select: none; transition: all .17s var(--ease);
+  background: var(--surface); font-family: 'DM Sans', sans-serif;
+}
+.chip:hover { border-color: var(--brand); color: var(--brand-dark); }
+.chip.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+/* ─── MAP AREA ─── */
+#map-wrap { flex: 1; position: relative; overflow: hidden; }
+#map { position: absolute; inset: 0; }
+.mapboxgl-ctrl-group { border-radius: var(--r-md) !important; box-shadow: var(--sh-md) !important; border: 1px solid var(--border) !important; overflow: hidden; }
+.mapboxgl-ctrl button { font-family: 'DM Sans', sans-serif !important; }
+
+/* Locate FAB */
+#locate-fab {
+  position: absolute; bottom: 22px; right: 16px; z-index: 10;
+  width: 46px; height: 46px; border-radius: 13px; background: var(--surface);
+  border: 1.5px solid var(--border); box-shadow: var(--sh-md); cursor: pointer;
+  font-size: 1.1rem; display: flex; align-items: center; justify-content: center;
+  transition: all .2s var(--ease);
+}
+#locate-fab:hover { background: var(--brand-light); border-color: var(--brand); transform: scale(1.06); }
+#locate-fab.tracking { background: var(--brand); border-color: var(--brand); }
+
+/* Hint */
+.map-hint {
+  position: absolute; bottom: 78px; left: 50%; transform: translateX(-50%);
+  background: rgba(4,47,46,.82); backdrop-filter: blur(8px); color: #fff;
+  padding: 7px 18px; border-radius: 20px; font-size: .75rem; font-weight: 500;
+  white-space: nowrap; pointer-events: none; z-index: 10; letter-spacing: .01em;
+}
+
+/* ─── TOILET MARKER ─── */
+.t-pin {
+  width: 32px; height: 38px; cursor: pointer; display: flex; flex-direction: column;
+  align-items: center; transition: transform .15s;
+}
+.t-pin:hover { transform: scale(1.18) translateY(-3px); }
+.t-pin-head {
+  width: 32px; height: 32px; background: var(--brand); border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg); border: 3px solid #fff; box-shadow: var(--sh-md);
+  display: flex; align-items: center; justify-content: center;
+}
+.t-pin-ico { transform: rotate(45deg); font-size: .95rem; line-height:1; }
+.t-pin-shadow { width: 9px; height: 4px; background: rgba(0,0,0,.18); border-radius: 50%; margin-top: 2px; }
+.t-pin.user-added .t-pin-head { background: var(--accent); }
+
+/* ─── SIDE PANEL ─── */
+#panel {
+  position: absolute; top: 0; right: -400px; bottom: 0; width: 380px; max-width: 100%;
+  background: var(--surface); box-shadow: -6px 0 36px rgba(0,0,0,.10);
+  transition: right .32s var(--ease); z-index: 200; display: flex; flex-direction: column; overflow: hidden;
+}
+#panel.open { right: 0; }
+#panel-img-wrap {
+  flex-shrink: 0; height: 200px; background: var(--surface-3);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 4rem; color: var(--text-3); position: relative; overflow: hidden;
+}
+#panel-img-wrap img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
+.pclose {
+  position: absolute; top: 11px; right: 11px; width: 34px; height: 34px;
+  border-radius: 50%; background: rgba(255,255,255,.9); border: none; cursor: pointer;
+  font-size: .95rem; display: flex; align-items: center; justify-content: center;
+  backdrop-filter: blur(4px); transition: all .18s; z-index: 1;
+}
+.pclose:hover { background: #fff; transform: scale(1.08); }
+.pbody { flex: 1; overflow-y: auto; padding: 18px; }
+.pname { font-family: 'Playfair Display', serif; font-size: 1.25rem; color: var(--text-1); margin-bottom: 4px; line-height: 1.3; }
+.paddress {
+  display: inline-flex; align-items: center; gap: 5px; font-size: .8rem;
+  color: var(--brand-dark); background: none; border: none; cursor: pointer;
+  padding: 0; margin-bottom: 12px; font-family: 'DM Sans', sans-serif;
+  text-decoration: none;
+}
+.paddress:hover { text-decoration: underline; }
+.prating { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.pstars { color: var(--accent); font-size: 1rem; letter-spacing: 1px; }
+.prval { font-size: .95rem; font-weight: 600; }
+.prcnt { font-size: .78rem; color: var(--text-3); }
+.ptags { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 14px; }
+.ptag { padding: 3px 10px; border-radius: 12px; font-size: .73rem; font-weight: 500; }
+.ptag.y { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+.ptag.w { background: #fef9c3; color: #854d0e; border: 1px solid #fde047; }
+.ptag.n { background: var(--surface-3); color: var(--text-2); border: 1px solid var(--border); }
+.pdesc { font-size: .86rem; color: var(--text-2); line-height: 1.75; margin-bottom: 16px; }
+.pactions { display: flex; gap: 8px; margin-bottom: 18px; }
+.paction {
+  flex: 1; padding: 9px 12px; border-radius: var(--r-md); border: 1.5px solid var(--border);
+  font-size: .8rem; font-weight: 600; cursor: pointer; font-family: 'DM Sans', sans-serif;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  transition: all .18s var(--ease);
+}
+.paction.review { background: var(--brand); color: #fff; border-color: var(--brand); }
+.paction.review:hover { background: var(--brand-dark); }
+.paction.del { background: var(--danger-bg); color: var(--danger); border-color: #fecaca; }
+.paction.del:hover { background: #fecaca; }
+.psec-title { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text-3); margin-bottom: 10px; }
+.rcard { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px; margin-bottom: 8px; }
+.rcard-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.ruser { font-size: .81rem; font-weight: 600; }
+.rdate { font-size: .7rem; color: var(--text-3); }
+.rstars { color: var(--accent); font-size: .8rem; margin-bottom: 4px; }
+.rtext { font-size: .82rem; color: var(--text-2); line-height: 1.65; }
+.no-reviews { font-size: .82rem; color: var(--text-3); font-style: italic; text-align: center; padding: 16px 0; }
+
+/* ─── MODALS ─── */
+.overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,.48); z-index: 500;
+  display: none; align-items: center; justify-content: center; padding: 20px;
+  backdrop-filter: blur(3px);
+}
+.overlay.open { display: flex; }
+.mcard {
+  background: var(--surface); border-radius: var(--r-lg); width: 100%;
+  max-width: 520px; max-height: 92vh; overflow-y: auto;
+  box-shadow: var(--sh-lg);
+}
+.mhead {
+  padding: 20px 22px 16px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: var(--surface); z-index: 1;
+}
+.mtitle { font-size: 1rem; font-weight: 700; }
+.mclose { width: 30px; height: 30px; border-radius: 50%; background: var(--surface-3); border: none; cursor: pointer; font-size: .85rem; display: flex; align-items: center; justify-content: center; transition: background .15s; }
+.mclose:hover { background: var(--border); }
+.mbody { padding: 20px 22px; }
+.mfoot { padding: 14px 22px 20px; border-top: 1px solid var(--border); display: flex; gap: 10px; }
+.fg { margin-bottom: 16px; }
+.fg label { display: block; font-size: .76rem; font-weight: 600; color: var(--text-1); margin-bottom: 6px; letter-spacing: .02em; }
+.fi, .ft {
+  width: 100%; padding: 10px 13px; border: 1.5px solid var(--border-2); border-radius: var(--r-md);
+  font-size: .875rem; font-family: 'DM Sans', sans-serif; color: var(--text-1); background: var(--surface);
+  outline: none; transition: border-color .18s, box-shadow .18s;
+}
+.fi:focus, .ft:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(13,148,136,.1); }
+.ft { resize: vertical; min-height: 78px; }
+.check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.ci {
+  display: flex; align-items: center; gap: 7px; padding: 9px 11px;
+  border: 1.5px solid var(--border); border-radius: var(--r-md); cursor: pointer;
+  font-size: .8rem; font-weight: 500; color: var(--text-2); transition: all .17s var(--ease);
+  user-select: none; font-family: 'DM Sans', sans-serif;
+}
+.ci.on { border-color: var(--brand); background: var(--brand-light); color: var(--brand-dark); }
+.ci input[type=checkbox] { display: none; }
+.file-drop {
+  width: 100%; padding: 12px 14px; border: 2px dashed var(--border-2); border-radius: var(--r-md);
+  font-size: .82rem; color: var(--text-2); cursor: pointer; font-family: 'DM Sans', sans-serif;
+}
+.btn-cancel {
+  flex: 1; padding: 11px; border-radius: var(--r-md); border: 1.5px solid var(--border);
+  background: var(--surface); font-size: .88rem; font-weight: 500; cursor: pointer;
+  font-family: 'DM Sans', sans-serif; transition: background .15s; color: var(--text-1);
+}
+.btn-cancel:hover { background: var(--surface-3); }
+.btn-submit {
+  flex: 2; padding: 11px; border-radius: var(--r-md); border: none; background: var(--brand);
+  color: #fff; font-size: .88rem; font-weight: 600; cursor: pointer;
+  font-family: 'DM Sans', sans-serif; transition: all .18s var(--ease);
+}
+.btn-submit:hover { background: var(--brand-dark); transform: translateY(-1px); }
+
+/* Auth-specific */
+.auth-card { background: var(--surface); border-radius: var(--r-lg); width: 100%; max-width: 420px; box-shadow: var(--sh-lg); overflow: hidden; }
+.auth-hero { padding: 32px 28px 20px; }
+.auth-logo { font-size: 2rem; margin-bottom: 8px; }
+.auth-title { font-family: 'Playfair Display', serif; font-size: 1.4rem; margin-bottom: 4px; }
+.auth-sub { font-size: .84rem; color: var(--text-2); }
+.auth-tabs { display: flex; border-bottom: 1px solid var(--border); }
+.atab {
+  flex: 1; padding: 11px; text-align: center; font-size: .86rem; font-weight: 600;
+  cursor: pointer; color: var(--text-2); border: none; background: none;
+  transition: color .17s; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  font-family: 'DM Sans', sans-serif;
+}
+.atab.on { color: var(--brand-dark); border-bottom-color: var(--brand); }
+.auth-body { padding: 22px 28px 28px; }
+.auth-mock-note { font-size: .71rem; color: var(--text-3); text-align: center; margin-top: 14px; line-height: 1.6; }
+
+/* ─── SEARCH BAR (in filterbar) ─── */
+.search-wrap { position: relative; flex-shrink: 0; }
+.search-input {
+  padding: 5px 12px 5px 30px; border: 1.5px solid var(--border); border-radius: 20px;
+  font-size: .78rem; font-family: 'DM Sans', sans-serif; color: var(--text-1);
+  background: var(--surface); outline: none; width: 170px; transition: all .2s var(--ease);
+}
+.search-input:focus { border-color: var(--brand); width: 220px; }
+.search-ico { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); font-size: .8rem; pointer-events: none; }
+
+/* ─── TOAST ─── */
+#toast {
+  position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(8px);
+  background: var(--text-1); color: #fff; padding: 9px 20px; border-radius: 24px;
+  font-size: .82rem; z-index: 9999; opacity: 0; transition: all .25s var(--ease);
+  white-space: nowrap; pointer-events: none; box-shadow: var(--sh-md); max-width: 90vw;
+  font-family: 'DM Sans', sans-serif;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ─── MOBILE ─── */
+@media (max-width: 600px) {
+  #panel { width: 100%; right: -100%; }
+  .tbar-btn { padding: 6px 10px; font-size: .75rem; }
+  .search-input { width: 120px; }
+  .search-input:focus { width: 150px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ SPLASH SCREEN ═══ -->
+<div id="splash">
+  <div class="splash-card">
+    <span class="splash-icon">🚽</span>
+    <h1 class="splash-brand">PottyMap</h1>
+    <p class="splash-tagline">The crowdsourced bathroom finder. Know before you go.<br/>Enter your Mapbox public token to launch.</p>
+    <label class="splash-label" for="tok-input">Mapbox Public Token</label>
+    <input class="splash-input" id="tok-input" type="text" placeholder='pk.eyJ1Ijoiexample...' autocomplete="off" spellcheck="false"/>
+    <button class="splash-btn" id="launch-btn">Launch PottyMap →</button>
+    <p class="splash-note">
+      Free token at <a href="https://account.mapbox.com/access-tokens/" target="_blank">account.mapbox.com</a>.
+      Your token stays in memory only — never sent anywhere except Mapbox's tile servers.
+    </p>
+  </div>
+</div>
+
+<!-- ═══ MAIN APP ═══ -->
+<div id="app">
+
+  <!-- TOP BAR -->
+  <div id="topbar">
+    <div class="topbar-logo"><span class="topbar-logo-em">🚽</span> PottyMap</div>
+    <div class="topbar-gap"></div>
+    <div class="status-pill">
+      <div class="sdot online" id="sdot"></div>
+      <span id="stxt">Online</span>
+    </div>
+    <button class="tbar-btn" id="save-btn">📥 Save Map</button>
+    <div id="auth-area" style="display:flex;gap:8px;align-items:center"></div>
+  </div>
+
+  <!-- FILTER BAR -->
+  <div id="filterbar">
+    <span class="fbar-label">Filters</span>
+    <!-- Search -->
+    <div class="search-wrap">
+      <span class="search-ico">🔍</span>
+      <input class="search-input" id="search-input" type="text" placeholder="Search restrooms…"/>
+    </div>
+    <!-- Filter chips -->
+    <div class="chip on"  data-f="all">🗺️ All</div>
+    <div class="chip" data-f="free">💵 Free</div>
+    <div class="chip" data-f="ada">♿ Accessible</div>
+    <div class="chip" data-f="nokey">🔓 No Key</div>
+    <div class="chip" data-f="neutral">⚧️ Gender Neutral</div>
+    <div class="chip" data-f="diaper">👶 Diaper Table</div>
+    <div class="chip" data-f="rated">⭐ 4+ Stars</div>
+  </div>
+
+  <!-- MAP AREA -->
+  <div id="map-wrap">
+    <div id="map"></div>
+    <button id="locate-fab" title="Center on my location">📍</button>
+    <div class="map-hint">Double-click the map to add a restroom</div>
+
+    <!-- SIDE PANEL -->
+    <div id="panel">
+      <div id="panel-img-wrap">🚽</div>
+      <button class="pclose" id="pclose">✕</button>
+      <div class="pbody">
+        <div class="pname" id="pname">—</div>
+        <button class="paddress" id="paddress">📍 —</button>
+        <div class="prating">
+          <div class="pstars" id="pstars">☆☆☆☆☆</div>
+          <span class="prval" id="prval"></span>
+          <span class="prcnt" id="prcnt"></span>
+        </div>
+        <div class="ptags" id="ptags"></div>
+        <div class="pdesc" id="pdesc"></div>
+        <div class="pactions">
+          <button class="paction review" id="p-review-btn">✍️ Write Review</button>
+          <button class="paction del" id="p-delete-btn" style="display:none">🗑️ Delete</button>
+        </div>
+        <div class="psec-title" id="reviews-heading">Reviews</div>
+        <div id="reviews-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ ADD TOILET MODAL ═══ -->
+<div class="overlay" id="add-modal">
+  <div class="mcard">
+    <div class="mhead">
+      <div class="mtitle">🚽 Add a Restroom</div>
+      <button class="mclose" id="add-mclose">✕</button>
+    </div>
+    <div class="mbody">
+      <div class="fg">
+        <label>Name *</label>
+        <input class="fi" id="f-name" type="text" placeholder="e.g., Central Park North Comfort Station"/>
+      </div>
+      <div class="fg">
+        <label>Description</label>
+        <textarea class="ft" id="f-desc" rows="3" placeholder="Cleanliness, hours, how to find it, any tips…"></textarea>
+      </div>
+      <div class="fg">
+        <label>Attributes</label>
+        <div class="check-grid">
+          <label class="ci" id="ci-free"><input type="checkbox" name="free"/>💵 Free to use</label>
+          <label class="ci" id="ci-ada"><input type="checkbox" name="ada"/>♿ ADA accessible</label>
+          <label class="ci" id="ci-key"><input type="checkbox" name="key"/>🔑 Key required</label>
+          <label class="ci" id="ci-neutral"><input type="checkbox" name="neutral"/>⚧️ Gender neutral</label>
+          <label class="ci" id="ci-diaper"><input type="checkbox" name="diaper"/>👶 Diaper table</label>
+          <label class="ci" id="ci-soap"><input type="checkbox" name="soap"/>🧼 Soap + sink</label>
+          <label class="ci" id="ci-clean"><input type="checkbox" name="clean"/>✨ Generally clean</label>
+          <label class="ci" id="ci-24h"><input type="checkbox" name="h24"/>🕐 Open 24 hrs</label>
+        </div>
+      </div>
+      <div class="fg">
+        <label>Photo</label>
+        <input class="file-drop" type="file" id="f-photo" accept="image/*"/>
+        <p style="font-size:.7rem;color:var(--text-3);margin-top:5px">Uploads to Supabase Storage in production</p>
+      </div>
+    </div>
+    <div class="mfoot">
+      <button class="btn-cancel" id="add-mcancel">Cancel</button>
+      <button class="btn-submit" id="add-msubmit">Add Restroom ✓</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ AUTH MODAL ═══ -->
+<div class="overlay" id="auth-modal">
+  <div class="auth-card">
+    <div class="auth-hero">
+      <div class="auth-logo">🚽</div>
+      <div class="auth-title">Welcome to PottyMap</div>
+      <div class="auth-sub">Sign in to add restrooms and leave reviews</div>
+    </div>
+    <div class="auth-tabs">
+      <button class="atab on" data-tab="login">Log in</button>
+      <button class="atab" data-tab="register">Sign up</button>
+    </div>
+    <div class="auth-body">
+      <div class="fg" id="uname-wrap" style="display:none">
+        <label>Username</label>
+        <input class="fi" id="auth-uname" type="text" placeholder="Choose a username"/>
+      </div>
+      <div class="fg">
+        <label>Email</label>
+        <input class="fi" id="auth-email" type="email" placeholder="you@example.com"/>
+      </div>
+      <div class="fg">
+        <label>Password</label>
+        <input class="fi" id="auth-pass" type="password" placeholder="••••••••"/>
+      </div>
+      <button class="btn-submit" id="auth-submit" style="width:100%;padding:12px">Log in →</button>
+      <p class="auth-mock-note">
+        Powered by Supabase Auth in production.<br/>
+        This prototype simulates auth without a real account.
+      </p>
+      <button class="btn-cancel" id="auth-cancel" style="width:100%;margin-top:10px">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+/* ════════════════════════════════════════════════════
+   POTTYMAP — WEB PROTOTYPE
+   All state is in-memory. Supabase calls are mocked
+   and clearly marked. Swap them for real calls when
+   connecting to your Supabase project.
+════════════════════════════════════════════════════ */
+
+// ── CONFIG ──────────────────────────────────────────
+let MAPBOX_TOKEN = null;
+
+// ── IN-MEMORY STATE ─────────────────────────────────
+let MAP     = null;
+let USER    = null;            // { id, email, username }
+let TOILETS = [];              // all toilet objects
+let MARKERS = {};              // { id: mapboxgl.Marker }
+let SELECTED= null;            // currently open toilet
+let PENDING = null;            // { lat, lng } for new pin
+let FILTERS = new Set(['all']);
+let SEARCH  = '';
+let AUTH_TAB= 'login';
+let TOAST_T = null;
+
+// ── MOCK DATA ────────────────────────────────────────
+// In production these come from: supabase.from('toilets').select('*, reviews(*)')
+const SEED = [
+  { id:'d1', name:'Grand Central Terminal',
+    lat:40.7527, lng:-73.9772,
+    desc:'Large, clean restrooms on the lower level near the dining concourse. Attendant on duty most hours. Follow signs from the main concourse.',
+    addr:'89 E 42nd St, New York, NY 10017',
+    free:true, ada:true, key:false, neutral:false, diaper:true, soap:true, clean:true, h24:false,
+    creator:'seed', rating:4.2, count:24,
+    reviews:[
+      { user:'MapperMeg',   date:'2 days ago',  stars:5, text:'Spotless! Attendant keeps it very clean. Even has paper towels.' },
+      { user:'TravelBob',   date:'1 week ago',  stars:4, text:'Big and spacious. Gets crowded during rush hour but otherwise great.' },
+      { user:'NYC_Walker',  date:'3 weeks ago', stars:4, text:'Reliable option in Midtown. Lower level, follow the signs.' },
+    ]},
+  { id:'d2', name:'Bryant Park Comfort Station',
+    lat:40.7536, lng:-73.9832,
+    desc:'Free public restroom inside Bryant Park. Very well-maintained with attendant service. Seasonal hours — closes in winter.',
+    addr:'Bryant Park, W 40th St & 6th Ave, NY',
+    free:true, ada:true, key:false, neutral:false, diaper:false, soap:true, clean:true, h24:false,
+    creator:'seed', rating:4.0, count:11,
+    reviews:[
+      { user:'ParkGoer',  date:'4 days ago',  stars:4, text:'Clean and free. Convenient for the park. Lines on weekends.' },
+      { user:'QuickVisit',date:'2 weeks ago', stars:4, text:'Works great. Pleasant setting inside the park.' },
+    ]},
+  { id:'d3', name:'Times Square Public Restroom',
+    lat:40.7580, lng:-73.9855,
+    desc:'Underground public restroom near the TKTS booth steps. No key required but often crowded and not the cleanest. Last resort.',
+    addr:'1560 Broadway, New York, NY 10036',
+    free:true, ada:false, key:false, neutral:true, diaper:false, soap:true, clean:false, h24:true,
+    creator:'seed', rating:2.5, count:38,
+    reviews:[
+      { user:'Tourist101', date:'1 day ago',  stars:2, text:'Does the job in a pinch but not pleasant. You get what you pay for.' },
+      { user:'MidtownReg', date:'5 days ago', stars:3, text:'It exists and is free. That\'s about the best you can say.' },
+    ]},
+  { id:'d4', name:'Whole Foods Columbus Circle',
+    lat:40.7681, lng:-73.9822,
+    desc:'Very clean customer restroom on the 3rd floor. Elevator access only. Excellent condition — one of the best in Midtown.',
+    addr:'10 Columbus Circle, New York, NY 10019',
+    free:true, ada:true, key:false, neutral:false, diaper:true, soap:true, clean:true, h24:false,
+    creator:'seed', rating:4.7, count:15,
+    reviews:[
+      { user:'CityExplorer',date:'3 days ago', stars:5, text:'Hands down one of the nicest in Midtown. Very clean and well-stocked!' },
+      { user:'ShopperSam', date:'1 week ago', stars:5, text:'Excellent. Well stocked. 3rd floor via elevator near the café.' },
+    ]},
+  { id:'d5', name:'New York Public Library',
+    lat:40.7532, lng:-73.9822,
+    desc:'Restrooms on the ground floor near the gift shop. Beautifully maintained, free to use, open during library hours.',
+    addr:'476 5th Ave, New York, NY 10018',
+    free:true, ada:true, key:false, neutral:false, diaper:false, soap:true, clean:true, h24:false,
+    creator:'seed', rating:4.5, count:19,
+    reviews:[
+      { user:'BookWorm42', date:'6 days ago', stars:5, text:'Stunning building, spotless bathrooms. A must-know for Midtown.' },
+    ]},
+];
+
+// ── LAUNCH ──────────────────────────────────────────
+document.getElementById('launch-btn').addEventListener('click', onLaunch);
+document.getElementById('tok-input').addEventListener('keydown', e => { if (e.key === 'Enter') onLaunch(); });
+
+function onLaunch() {
+  const v = document.getElementById('tok-input').value.trim();
+  if (!v.startsWith('pk.')) { toast('⚠️ Token must start with "pk." — check your Mapbox dashboard'); return; }
+  MAPBOX_TOKEN = v;
+  document.getElementById('splash').style.display = 'none';
+  document.getElementById('app').classList.add('active');
+  initMap();
+}
+
+// ── MAP INIT ─────────────────────────────────────────
+function initMap() {
+  mapboxgl.accessToken = MAPBOX_TOKEN;
+  MAP = new mapboxgl.Map({
+    container: 'map',
+    style: 'mapbox://styles/mapbox/streets-v12',
+    center: [-73.978, 40.757],
+    zoom: 14.2,
+    preserveDrawingBuffer: true,   // required for Save Map PNG export
+  });
+  MAP.addControl(new mapboxgl.NavigationControl({ showCompass: true }), 'top-left');
+
+  MAP.on('load', () => {
+    // ── MOCK: would be supabase.from('toilets').select('*, reviews(*)')
+    TOILETS = JSON.parse(JSON.stringify(SEED));
+    renderMarkers();
+    toast('🗺️ Map ready — double-click anywhere to add a restroom!');
+  });
+
+  // Double-click → add toilet (requires login)
+  MAP.on('dblclick', e => {
+    e.preventDefault();
+    if (!USER) { toast('🔒 Log in to add a restroom'); openAuth(); return; }
+    PENDING = { lat: e.lngLat.lat, lng: e.lngLat.lng };
+    openOverlay('add-modal');
+  });
+  MAP.doubleClickZoom.disable();
+
+  window.addEventListener('online',  () => setStatus(true));
+  window.addEventListener('offline', () => setStatus(false));
+  setStatus(navigator.onLine);
+}
+
+// ── MARKERS ──────────────────────────────────────────
+function renderMarkers() {
+  Object.values(MARKERS).forEach(m => m.remove());
+  MARKERS = {};
+  visibleToilets().forEach(addMarker);
+}
+
+function addMarker(t) {
+  const el = document.createElement('div');
+  el.className = 't-pin' + (t.creator !== 'seed' ? ' user-added' : '');
+  el.innerHTML = `<div class="t-pin-head"><div class="t-pin-ico">🚽</div></div><div class="t-pin-shadow"></div>`;
+  el.addEventListener('click', () => openPanel(t.id));
+  MARKERS[t.id] = new mapboxgl.Marker(el).setLngLat([t.lng, t.lat]).addTo(MAP);
+}
+
+function visibleToilets() {
+  return TOILETS.filter(t => {
+    // text search
+    if (SEARCH && !t.name.toLowerCase().includes(SEARCH) && !t.desc.toLowerCase().includes(SEARCH)) return false;
+    if (FILTERS.has('all'))    return true;
+    if (FILTERS.has('free')    && !t.free)    return false;
+    if (FILTERS.has('ada')     && !t.ada)     return false;
+    if (FILTERS.has('nokey')   && t.key)      return false;
+    if (FILTERS.has('neutral') && !t.neutral) return false;
+    if (FILTERS.has('diaper')  && !t.diaper)  return false;
+    if (FILTERS.has('rated')   && t.rating < 4) return false;
+    return true;
+  });
+}
+
+// ── SEARCH ───────────────────────────────────────────
+document.getElementById('search-input').addEventListener('input', e => {
+  SEARCH = e.target.value.trim().toLowerCase();
+  renderMarkers();
+});
+
+// ── FILTERS ──────────────────────────────────────────
+document.querySelectorAll('.chip').forEach(el => {
+  el.addEventListener('click', () => {
+    const f = el.dataset.f;
+    if (f === 'all') {
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
+      el.classList.add('on');
+      FILTERS = new Set(['all']);
+    } else {
+      document.querySelector('.chip[data-f="all"]').classList.remove('on');
+      FILTERS.delete('all');
+      if (FILTERS.has(f)) { FILTERS.delete(f); el.classList.remove('on'); }
+      else                { FILTERS.add(f);    el.classList.add('on'); }
+      if (!FILTERS.size)  { FILTERS.add('all'); document.querySelector('.chip[data-f="all"]').classList.add('on'); }
+    }
+    renderMarkers();
+  });
+});
+
+// ── SIDE PANEL ───────────────────────────────────────
+function openPanel(id) {
+  const t = TOILETS.find(x => x.id === id);
+  if (!t) return;
+  SELECTED = t;
+
+  // name & address
+  document.getElementById('pname').textContent = t.name;
+  const addrEl = document.getElementById('paddress');
+  addrEl.textContent = `📍 ${t.addr}`;
+
+  // stars (simple ★ / ☆)
+  const full = Math.round(t.rating);
+  document.getElementById('pstars').textContent = '★'.repeat(full) + '☆'.repeat(5 - full);
+  document.getElementById('prval').textContent  = t.count ? t.rating.toFixed(1) : '—';
+  document.getElementById('prcnt').textContent  = t.count ? `(${t.count} review${t.count !== 1 ? 's' : ''})` : 'No reviews yet';
+
+  // tags
+  const tagsEl = document.getElementById('ptags');
+  tagsEl.innerHTML = '';
+  const TDEFS = [
+    { k:'free',    y:'💵 Free',           n:'💵 Paid',          nc:'n' },
+    { k:'ada',     y:'♿ Accessible',      n: null },
+    { k:'key',     y:'🔑 Key required',   n:'🔓 No key needed', nc:'y' },
+    { k:'neutral', y:'⚧️ Gender neutral',  n: null },
+    { k:'diaper',  y:'👶 Diaper table',   n: null },
+    { k:'soap',    y:'🧼 Soap + sink',     n: null },
+    { k:'clean',   y:'✨ Clean',           n: null },
+    { k:'h24',     y:'🕐 Open 24 hrs',    n: null },
+  ];
+  TDEFS.forEach(({ k, y, n, nc }) => {
+    const s = document.createElement('span');
+    if (t[k] && y)  { s.className = 'ptag y'; s.textContent = y; }
+    else if (!t[k] && n) { s.className = `ptag ${nc||'n'}`; s.textContent = n; }
+    else return;
+    tagsEl.appendChild(s);
+  });
+
+  // description
+  document.getElementById('pdesc').textContent = t.desc || 'No description provided.';
+
+  // delete btn — only visible to creator
+  // In production: check supabase auth.user().id === t.created_by
+  document.getElementById('p-delete-btn').style.display = (USER && USER.id === t.creator) ? 'flex' : 'none';
+
+  // reviews
+  const rl = document.getElementById('reviews-list');
+  rl.innerHTML = '';
+  if (t.reviews && t.reviews.length) {
+    t.reviews.forEach(r => {
+      const d = document.createElement('div');
+      d.className = 'rcard';
+      d.innerHTML = `
+        <div class="rcard-top"><span class="ruser">@${r.user}</span><span class="rdate">${r.date}</span></div>
+        <div class="rstars">${'★'.repeat(r.stars)}${'☆'.repeat(5-r.stars)}</div>
+        <div class="rtext">${r.text}</div>`;
+      rl.appendChild(d);
+    });
+  } else {
+    rl.innerHTML = '<div class="no-reviews">No reviews yet. Be the first!</div>';
+  }
+
+  document.getElementById('panel').classList.add('open');
+  MAP.flyTo({ center: [t.lng, t.lat], zoom: Math.max(MAP.getZoom(), 15.5), duration: 700 });
+}
+
+document.getElementById('pclose').addEventListener('click', closePanel);
+function closePanel() { document.getElementById('panel').classList.remove('open'); SELECTED = null; }
+
+// Directions → Google Maps (or Apple Maps on iOS)
+document.getElementById('paddress').addEventListener('click', () => {
+  if (!SELECTED) return;
+  const q = encodeURIComponent(SELECTED.addr);
+  const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  window.open(iOS ? `maps://maps.apple.com/?q=${q}` : `https://www.google.com/maps/search/?api=1&query=${q}`, '_blank');
+});
+
+document.getElementById('p-delete-btn').addEventListener('click', () => {
+  if (!SELECTED || !USER) return;
+  if (!confirm(`Delete "${SELECTED.name}"?\n\nThis cannot be undone.`)) return;
+  // ── MOCK: supabase.from('toilets').delete().eq('id', SELECTED.id)
+  MARKERS[SELECTED.id]?.remove();
+  delete MARKERS[SELECTED.id];
+  TOILETS = TOILETS.filter(t => t.id !== SELECTED.id);
+  closePanel();
+  toast('🗑️ Restroom deleted');
+});
+
+document.getElementById('p-review-btn').addEventListener('click', () => {
+  if (!USER) { toast('🔒 Log in to write a review'); openAuth(); return; }
+  // ── MOCK: In production this opens a review form and calls
+  // supabase.from('reviews').insert({ toilet_id, user_id, rating, comment })
+  toast('✍️ Review submission connects to Supabase in production!');
+});
+
+// ── ADD TOILET ───────────────────────────────────────
+document.querySelectorAll('.ci').forEach(el => {
+  el.addEventListener('click', () => el.classList.toggle('on'));
+});
+document.getElementById('add-mclose').addEventListener('click', () => closeOverlay('add-modal'));
+document.getElementById('add-mcancel').addEventListener('click', () => closeOverlay('add-modal'));
+
+document.getElementById('add-msubmit').addEventListener('click', async () => {
+  const name = document.getElementById('f-name').value.trim();
+  if (!name) { toast('⚠️ Name is required'); return; }
+
+  const attrs = {};
+  document.querySelectorAll('.ci.on input').forEach(i => { attrs[i.name] = true; });
+
+  // ── Reverse geocoding via Mapbox Geocoding API (real network call)
+  let addr = `${PENDING.lat.toFixed(5)}, ${PENDING.lng.toFixed(5)}`;
+  try {
+    const r = await fetch(
+      `https://api.mapbox.com/geocoding/v5/mapbox.places/${PENDING.lng},${PENDING.lat}.json?access_token=${MAPBOX_TOKEN}&types=address,poi&limit=1`
+    );
+    if (r.ok) {
+      const geo = await r.json();
+      if (geo.features?.[0]) addr = geo.features[0].place_name;
+    }
+  } catch (_) { /* fall back to coords */ }
+
+  const t = {
+    id: 'u-' + Math.random().toString(36).slice(2, 9),
+    name, desc: document.getElementById('f-desc').value.trim(),
+    lat: PENDING.lat, lng: PENDING.lng, addr,
+    free: !!attrs.free, ada: !!attrs.ada, key: !!attrs.key,
+    neutral: !!attrs.neutral, diaper: !!attrs.diaper,
+    soap: !!attrs.soap, clean: !!attrs.clean, h24: !!attrs.h24,
+    creator: USER?.id || 'anon',
+    rating: 0, count: 0, reviews: [],
+    // ── MOCK: In production: supabase.from('toilets').insert(t)
+    // Photo: supabase.storage.from('toilet-photos').upload(file)
+  };
+
+  TOILETS.push(t);
+  addMarker(t);
+  closeOverlay('add-modal');
+  toast('✅ Restroom added to PottyMap!');
+
+  // reset form
+  document.getElementById('f-name').value = '';
+  document.getElementById('f-desc').value = '';
+  document.querySelectorAll('.ci.on').forEach(el => el.classList.remove('on'));
+});
+
+// ── AUTH ─────────────────────────────────────────────
+function openAuth(tab = 'login') {
+  setAuthTab(tab);
+  openOverlay('auth-modal');
+}
+
+document.querySelectorAll('.atab').forEach(tab => {
+  tab.addEventListener('click', () => setAuthTab(tab.dataset.tab));
+});
+
+function setAuthTab(t) {
+  AUTH_TAB = t;
+  document.querySelectorAll('.atab').forEach(el => el.classList.toggle('on', el.dataset.tab === t));
+  document.getElementById('uname-wrap').style.display = t === 'register' ? 'block' : 'none';
+  document.getElementById('auth-submit').textContent   = t === 'login' ? 'Log in →' : 'Create account →';
+}
+
+document.getElementById('auth-submit').addEventListener('click', () => {
+  const email = document.getElementById('auth-email').value.trim();
+  if (!email || !email.includes('@')) { toast('⚠️ Enter a valid email'); return; }
+  const uname = (document.getElementById('auth-uname').value.trim()) || email.split('@')[0];
+
+  // ── MOCK: In production:
+  // AUTH_TAB === 'login'
+  //   ? supabase.auth.signInWithPassword({ email, password })
+  //   : supabase.auth.signUp({ email, password })
+  USER = { id: 'u-' + Math.random().toString(36).slice(2, 9), email, username: uname };
+  closeOverlay('auth-modal');
+  renderAuthUI();
+  toast(`👋 Welcome, ${USER.username}!`);
+});
+
+document.getElementById('auth-cancel').addEventListener('click', () => closeOverlay('auth-modal'));
+
+function renderAuthUI() {
+  const area = document.getElementById('auth-area');
+  area.innerHTML = '';
+  if (USER) {
+    const av = document.createElement('button');
+    av.className = 'avatar-btn';
+    av.textContent = USER.username[0].toUpperCase();
+    av.title = `Logged in as @${USER.username}`;
+    av.addEventListener('click', () => {
+      if (confirm(`Log out?\n\nCurrently signed in as ${USER.email}`)) {
+        // ── MOCK: supabase.auth.signOut()
+        USER = null;
+        renderAuthUI();
+        document.getElementById('p-delete-btn').style.display = 'none';
+        toast('👋 Signed out');
+      }
+    });
+    area.appendChild(av);
+  } else {
+    [['Log in','login'],['Sign up','register']].forEach(([label, tab], i) => {
+      const b = document.createElement('button');
+      b.className = 'tbar-btn' + (i === 1 ? ' cta' : '');
+      b.textContent = label;
+      b.addEventListener('click', () => openAuth(tab));
+      area.appendChild(b);
+    });
+  }
+}
+renderAuthUI();
+
+// ── LOCATE ───────────────────────────────────────────
+document.getElementById('locate-fab').addEventListener('click', () => {
+  if (!navigator.geolocation) { toast('⚠️ Geolocation not supported in this browser'); return; }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      MAP.flyTo({ center: [pos.coords.longitude, pos.coords.latitude], zoom: 16.5, duration: 900 });
+      document.getElementById('locate-fab').classList.add('tracking');
+      setTimeout(() => document.getElementById('locate-fab').classList.remove('tracking'), 3000);
+      toast('📍 Centered on your location');
+    },
+    () => toast('⚠️ Location access denied — check your browser permissions')
+  );
+});
+
+// ── SAVE MAP ─────────────────────────────────────────
+document.getElementById('save-btn').addEventListener('click', () => {
+  try {
+    const a = document.createElement('a');
+    a.download = `pottymap-${new Date().toISOString().slice(0,10)}.png`;
+    a.href = MAP.getCanvas().toDataURL('image/png');
+    a.click();
+    toast('📥 Map saved as PNG');
+  } catch {
+    toast('⚠️ Could not capture map — try a different browser');
+  }
+});
+
+// ── STATUS ───────────────────────────────────────────
+function setStatus(online) {
+  document.getElementById('sdot').className = 'sdot ' + (online ? 'online' : 'offline');
+  document.getElementById('stxt').textContent = online ? 'Online' : 'Offline';
+}
+
+// ── MODAL HELPERS ────────────────────────────────────
+function openOverlay(id)  { document.getElementById(id).classList.add('open'); }
+function closeOverlay(id) { document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.overlay').forEach(el => {
+  el.addEventListener('click', e => { if (e.target === el) el.classList.remove('open'); });
+});
+
+// ── TOAST ────────────────────────────────────────────
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(TOAST_T);
+  TOAST_T = setTimeout(() => el.classList.remove('show'), 3400);
+}
+</script>
+</body>
+</html>
